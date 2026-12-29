@@ -10,7 +10,11 @@ export function Viewer({ scene, file, download, fail }) {
   const [active, engage] = useState(false),
     [full, setFull] = useState(false),
     [ready, setReady] = useState(false)
-  const [nonce] = useState(() => crypto.randomUUID())
+  // LAN HTTP lacks randomUUID. The frame only needs an opaque, unpredictable token.
+  const [nonce] = useState(() => {
+    const bytes = crypto.getRandomValues(new Uint8Array(16))
+    return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
+  })
   const { resolvedMode: theme } = useTheme()
   const points = useRef(new Map<number, { x: number; y: number }>()).current
   function send(type: string, data = {}) {

@@ -1,19 +1,19 @@
-# Hermes Excalidraw · 0.1.0
+# Hermes Excalidraw · 0.1.1
 
 Explore a workspace diagram **inside an assistant reply** in Hermes Webapp. The plugin displays a real read-only Excalidraw canvas. No separate editor, cloud account, file picker or diagram upload.
 
 ## Install the release ZIP
 
-Use `hermes-excalidraw-0.1.0.zip`, not GitHub's source archive. Verify it against the release checksum. The package includes a Python reader and a bundled UI; install only trusted code. No Node installation is needed to use it.
+Use `hermes-excalidraw-0.1.1.zip`, not GitHub's source archive. Verify it against the release checksum. The package includes a Python reader and a bundled UI; install only trusted code. No Node installation is needed to use it.
 
 1. On the **gateway machine**, unpack into the intended profile's `plugins/` directory. For a default installation:
 
    ```sh
-   unzip -n hermes-excalidraw-0.1.0.zip -d "${HERMES_HOME:-$HOME/.hermes}/plugins"
+   unzip -n hermes-excalidraw-0.1.1.zip -d "${HERMES_HOME:-$HOME/.hermes}/plugins"
    hermes plugins enable hermes-excalidraw
    ```
 
-   Start with a new folder, not a partial previous installation. Check that `plugins/hermes-excalidraw/plugin.yaml` and `desktop/plugin.js` inside that package exist. For a named profile use its home and `hermes -p NAME plugins enable hermes-excalidraw`.
+   For upgrades, move the old `hermes-excalidraw` folder outside `plugins/` as a backup before extracting. `unzip -n` skips existing files. Check that `plugins/hermes-excalidraw/plugin.yaml` and `desktop/plugin.js` inside that package exist. For a named profile use its home and `hermes -p NAME plugins enable hermes-excalidraw`.
 2. Restart that gateway normally. In Webapp open **Capabilities → Plugins**, rescan if necessary and enable the **Inline Excalidraw** UI. Reload the tab. The gateway must have the backend enabled as well; the UI alone cannot read files.
 3. Copy the package's `examples/architecture.excalidraw` to `docs/architecture.excalidraw` in a new chat workspace. Ask **Show docs/architecture.excalidraw inline.** The included `skills/inline-excalidraw/SKILL.md` explains delivery. The assistant should emit this paragraph, without the fence, separated from surrounding text by blank lines:
 
@@ -32,7 +32,7 @@ If the client lacks the plugin, ask for a normal file attachment. To roll back, 
 
 ## Scope and limits
 
-Tested with the gateway Webapp from Hermes `958a682d22fe` on Linux. Use a secure browser context (HTTPS or loopback). Desktop shares the SDK path but native Electron is not certified. This is not a plugin for the retired dashboard or a standalone WebUI.
+Tested with the gateway Webapp from Hermes `958a682d22fe` on Linux. The viewer also works when a LAN browser lacks `crypto.randomUUID`. Prefer HTTPS for remote access; plain HTTP does not encrypt your chat or drawings. Desktop shares the SDK path but native Electron is not certified. This is not a plugin for the retired dashboard or a standalone WebUI.
 
 The gateway must have local POSIX access to a trusted session working directory. Use a dedicated project, not a home or system directory. The reader relies on Hermes authentication and profile authorization, not a new multi-user ACL. It looks up the focused, unambiguous stored chat and the exact assistant paragraph in that profile's current transcript. It won't substitute the active working directory, reach a remote terminal filesystem, or follow links. Missing ownership, nonlocal backends, hidden chats and inherited history without an owning directive are unavailable. Use `/` separators, up to 512 characters, letters, digits, underscores, hyphens, internal spaces or dots. No hidden components, URLs, absolute names, symlinks or hard links.
 
@@ -50,8 +50,8 @@ npm run build
 npm test
 npm run package
 npm run e2e
-unzip -l dist/hermes-excalidraw-0.1.0.zip
-sha256sum dist/hermes-excalidraw-0.1.0.zip
+unzip -l dist/hermes-excalidraw-0.1.1.zip
+sha256sum dist/hermes-excalidraw-0.1.1.zip
 openspec validate add-inline-viewer --type change --strict --no-interactive
 git diff --check
 ```

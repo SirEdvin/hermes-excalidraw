@@ -40,7 +40,7 @@ export async function webapp(run) {
       auxiliary: { title_generation: { enabled: false } },
     }),
   )
-  py('-m', 'zipfile', '-e', 'dist/hermes-excalidraw-0.1.0.zip', plugins)
+  py('-m', 'zipfile', '-e', 'dist/hermes-excalidraw-0.1.1.zip', plugins)
   py('tests/e2e/seed.py')
   const child = spawn('python3', ['-m', 'gateway.run'], { env, stdio: ['ignore', 'pipe', 'pipe'] })
   for (const pipe of [child.stdout, child.stderr]) pipe.resume()

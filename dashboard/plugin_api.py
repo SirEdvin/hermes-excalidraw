@@ -51,7 +51,11 @@ def read_scene(cwd: str, file: str) -> bytes:
 def resolve_scene(store, profile, session, file, *, protected=()):
     row = store.sessions.get(session)
     if (not row or not profile or row.profile_name != profile or row.session_id != session
-            or row.hidden or row.source not in {'cli', 'tui', 'desktop', 'webapp'} or not row.cwd):
+            or row.hidden or not row.cwd):
+        raise ValueError
+    # The gateway stamps local sessions with their originating client in created_source.
+    source = getattr(row, 'created_source', None) if row.source == 'local' else row.source
+    if source not in {'cli', 'tui', 'desktop', 'webapp'}:
         raise ValueError
     target = Path(row.cwd) / file
     if any(target.is_relative_to(root) for root in protected):

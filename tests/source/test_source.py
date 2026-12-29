@@ -44,6 +44,15 @@ class SourceTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             resolve()
 
+    def test_local_desktop(self):
+        self.session.source = 'local'
+        self.session.created_source = 'desktop'
+        self.assertEqual(resolve_scene(self.store, 'p', 's', self.name), self.file.read_bytes())
+        for source, origin in [('local', 'discord'), ('local', None), ('telegram', 'desktop')]:
+            self.session.source, self.session.created_source = source, origin
+            with self.assertRaises(ValueError):
+                resolve_scene(self.store, 'p', 's', self.name)
+
     def test_unsafe(self):
         for path in [str(self.file), '../sample.excalidraw', 'docs/../docs/sample.excalidraw', 'docs//sample.excalidraw',
                      'docs/./sample.excalidraw', 'docs\\sample.excalidraw', '.git/sample.excalidraw', 'docs/.key.excalidraw',

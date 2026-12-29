@@ -1,4 +1,6 @@
 """Run only in the throwaway home created by viewer.spec.ts."""
+import sqlite3
+from contextlib import closing
 from pathlib import Path
 from hermes_constants import get_hermes_home, get_default_hermes_root
 from hermes_state import SessionDB
@@ -15,7 +17,15 @@ for name in ['North', 'South', 'Repair']:
     if name != 'Repair':
         file.write_bytes(sample if name == 'North' else sample.replace(b'Browser', b'Second'))
     sid = 'inline-' + name.lower()
-    db.create_session(sid, 'cli', cwd=str(workspace), profile_name='default')
+    source = 'desktop' if name == 'North' else 'cli'
+    db.create_session(sid, source, cwd=str(workspace), profile_name='default')
+    if name == 'North':
+        # Mirror the gateway's local transport stamp in this throwaway DB only.
+        with closing(sqlite3.connect(root / '.hermes' / 'state.db')) as conn, conn:
+            updated = conn.execute(
+                "UPDATE sessions SET source='local' WHERE id=? AND created_source='desktop'", (sid,)
+            )
+            assert updated.rowcount == 1
     db.set_session_title(sid, name + ' diagram')
     db.append_message(sid, 'user', 'Show docs/architecture.excalidraw inline.')
     db.append_message(sid, 'assistant', 'A plain example:\n\n```text\n'+ref+'\n```\n\n' + 'Before the drawing.\n\n'*18 + ref + '\n\nEnd of diagram.', finish_reason='stop')

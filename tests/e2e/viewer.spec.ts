@@ -60,6 +60,9 @@ test('packaged directive in the gateway Webapp', async ({ page, browser }) => {
       return route.continue()
     })
     await page.addInitScript(() => {
+      // A LAN Webapp over plain HTTP has getRandomValues but no randomUUID.
+      if (window === top)
+        Object.defineProperty(crypto, 'randomUUID', { value: undefined, configurable: true })
       if (window === top && !localStorage.getItem('hermes.desktop.pluginDecisions.v2'))
         localStorage.setItem(
           'hermes.desktop.pluginDecisions.v2',
@@ -68,10 +71,18 @@ test('packaged directive in the gateway Webapp', async ({ page, browser }) => {
     })
     page.on('pageerror', (e) => errors.push(e.name))
     try {
-      const denied = await page.request.post(endpoint, {
-        data: { session: 'inline-north', profile: 'default', file: 'docs/architecture.excalidraw' },
-      })
-      expect([401, 403]).toContain(denied.status())
+      // The launch link can be available while the gateway still returns 503.
+      let deniedStatus = 0
+      await expect
+        .poll(async () => {
+          const response = await page.request.post(endpoint, {
+            data: { session: 'inline-north', profile: 'default', file: 'docs/architecture.excalidraw' },
+          })
+          deniedStatus = response.status()
+          return deniedStatus
+        }, { timeout: 20000 })
+        .not.toBe(503)
+      expect([401, 403]).toContain(deniedStatus)
       await page.goto(link)
       await open('North')
       await ready()
@@ -79,7 +90,7 @@ test('packaged directive in the gateway Webapp', async ({ page, browser }) => {
       await expect(page.locator('pre').filter({ hasText: '::excalidraw' }).first()).toBeAttached()
       await expect(page.getByText('End of diagram.', { exact: true })).toBeVisible()
       const start = await view()
-      console.log('Initial', start, 'unauthenticated', denied.status())
+      console.log('Initial', start, 'unauthenticated', deniedStatus)
       const rendered = () => guest().evaluate(() => JSON.parse(document.body.dataset.rendered!))
       await expect.poll(async () => (await rendered()).z).toBeCloseTo(start.z)
       await card.screenshot({ path: 'test-results/sample.png' })
@@ -117,7 +128,9 @@ test('packaged directive in the gateway Webapp', async ({ page, browser }) => {
           ],
         })
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
-      await expect.poll(async () => (await view()).z).toBeGreaterThan(dragged.z)
+      const finalZoom = dragged.z * (65 / 30)
+      await expect.poll(async () => (await view()).z).toBeCloseTo(finalZoom, 4)
+      await expect.poll(async () => (await rendered()).z).toBeCloseTo(finalZoom, 4)
       const pinched = await view()
       await button('Zoom in').focus()
       await page.keyboard.press('Enter')
