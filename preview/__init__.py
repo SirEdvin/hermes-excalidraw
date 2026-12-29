@@ -1,0 +1,1 @@
+"""Optional PNG renderer."""

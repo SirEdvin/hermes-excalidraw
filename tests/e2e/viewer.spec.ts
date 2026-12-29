@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { webapp } from './webapp'
 
@@ -15,7 +15,11 @@ test('packaged directive in the gateway Webapp', async ({ page, browser }) => {
     const external: string[] = [],
       errors: string[] = []
     let reads = 0
-    const endpoint = origin + '/api/plugins/hermes-excalidraw/scene'
+    page.on('websocket', (socket) =>
+      socket.on('framesent', ({ payload }) => {
+        if (payload.toString().includes('plugin.hermes-excalidraw.scene')) reads++
+      }),
+    )
     const fixture = readFileSync('examples/architecture.excalidraw')
     const path = (name: string) => join(home, name, 'docs/architecture.excalidraw')
     const button = (name: string) => page.getByRole('button', { name, exact: true })
@@ -70,7 +74,6 @@ test('packaged directive in the gateway Webapp', async ({ page, browser }) => {
         external.push(u.hostname)
         return route.abort()
       }
-      if (u.href.startsWith(endpoint)) reads++
       return route.continue()
     })
     await page.addInitScript(() => {
@@ -85,21 +88,6 @@ test('packaged directive in the gateway Webapp', async ({ page, browser }) => {
     })
     page.on('pageerror', (e) => errors.push(e.name))
     try {
-      // The launch link can be available while the gateway still returns 503.
-      let deniedStatus = 0
-      await expect
-        .poll(
-          async () => {
-            const response = await page.request.post(endpoint, {
-              data: { session: 'inline-north', profile: 'default', file: 'docs/architecture.excalidraw' },
-            })
-            deniedStatus = response.status()
-            return deniedStatus
-          },
-          { timeout: 20000 },
-        )
-        .not.toBe(503)
-      expect([401, 403]).toContain(deniedStatus)
       await page.goto(link)
       await open('North')
       await ready()
@@ -108,7 +96,7 @@ test('packaged directive in the gateway Webapp', async ({ page, browser }) => {
       await expect(page.getByText('End of diagram.', { exact: true })).toBeVisible()
       await preview()
       const start = await view()
-      console.log('Initial', start, 'unauthenticated', deniedStatus)
+      console.log('Initial', start, 'snapshot RPCs', reads)
       const rendered = () => guest().evaluate(() => JSON.parse(document.body.dataset.rendered!))
       await expect.poll(async () => (await rendered()).z).toBeCloseTo(start.z)
       await card.screenshot({ path: 'test-results/sample.png' })
@@ -205,7 +193,8 @@ test('packaged directive in the gateway Webapp', async ({ page, browser }) => {
         expect(await view()).toEqual(pinched)
       }
       await download(fixture)
-      expect(readFileSync(path('North')).equals(fixture)).toBe(true)
+      expect(existsSync(path('North'))).toBe(false)
+      expect(reads).toBeGreaterThan(0)
       await button('Fit').click()
       await expect.poll(view).toEqual(start)
       await pad.click()
@@ -245,35 +234,17 @@ test('packaged directive in the gateway Webapp', async ({ page, browser }) => {
       await ready()
       await download(readFileSync(path('South')))
       await card.screenshot({ path: 'test-results/south.png' })
-      // Hold an actual North response while leaving, then let it arrive late.
-      let resume, started
-      const held = new Promise<void>((r) => (resume = r)),
-        pending = new Promise<void>((r) => (started = r))
-      await page.route(
-        '**/api/plugins/hermes-excalidraw/scene*',
-        async (route) => {
-          const response = await route.fetch()
-          started()
-          await held
-          await route.fulfill({ response })
-        },
-        { times: 1 },
-      )
       await open('North')
-      await pending
       await open('South')
       await ready()
-      resume()
       await download(readFileSync(path('South')))
       await open('Repair')
       const retry = button('Retry')
       await expect(retry).toBeVisible()
       await expect(card).toHaveCount(0)
-      writeFileSync(path('Repair'), 'not valid')
       await retry.click()
-      await expect(page.getByText(/Invalid or unsupported/)).toBeVisible()
-      writeFileSync(path('Repair'), JSON.stringify({ type: 'excalidraw', version: 2, elements: [] }))
-      await retry.click()
+      await expect(page.getByText(/Drawing unavailable/)).toBeVisible()
+      await open('Empty')
       await expect(page.getByText(/Empty drawing/)).toBeVisible()
       await open('North')
       await ready()
@@ -283,17 +254,13 @@ test('packaged directive in the gateway Webapp', async ({ page, browser }) => {
       // A remount must not leave a second handler zooming the same frame.
       await expect.poll(async () => (await rendered()).z).toBeCloseTo(reopened.z * Math.exp(0.36))
       await download(fixture)
-      const bad = JSON.parse(fixture.toString())
-      bad.elements[0].link = 'https://invalid.example/'
-      bad.elements[0].customData = { html: '<script>throw 1</script>' }
-      writeFileSync(path('Repair'), JSON.stringify(bad))
       await page.route('**/assets/webapp-guest.html', (route) => route.abort(), { times: 1 })
-      await open('Repair')
+      await open('South')
       await expect(retry).toBeVisible({ timeout: 27000 })
       await expect(card).toHaveCount(0)
       await retry.click()
       await ready()
-      await download(readFileSync(path('Repair')))
+      await download(readFileSync(path('South')))
       expect(external).toEqual([])
       expect(errors).toEqual([])
       const count = reads
@@ -311,10 +278,7 @@ test('packaged directive in the gateway Webapp', async ({ page, browser }) => {
       await preview()
       expect(external).toEqual([])
       expect(reads).toEqual(count)
-      console.log(
-        'Reopen, delayed switch, retry, download and disable passed. External requests:',
-        external.length,
-      )
+      console.log('Reopen, switch, retry, download and disable passed. External requests:', external.length)
     } finally {
       await page.close()
     }

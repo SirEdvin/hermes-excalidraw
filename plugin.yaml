@@ -1,4 +1,7 @@
 name: hermes-excalidraw
-version: 0.3.1
+version: 0.4.0
 requires_hermes: ">=1.1.2"
-description: Inline drawings with opt-in editing and copy-based replies
+description: Publish inline Excalidraw snapshots and compare opt-in edits by ID
+provides_tools:
+  - excalidraw_get
+  - excalidraw_publish

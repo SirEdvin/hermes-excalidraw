@@ -1,40 +1,10 @@
-"""Local agent only. Render a new message's PNG, never serve files to a client."""
-import io
+"""Optional offline PNG rendering of supplied snapshot bytes, never a workspace path."""
 import os
-import runpy
 import subprocess
-import sys
 import tempfile
 from pathlib import Path
 
-from PIL import Image
-from gateway.platforms.base import cache_image_from_bytes, validate_media_delivery_path
-from hermes_constants import get_default_hermes_root, get_hermes_home, profile_name_for_home
-from persistence_assembly import open_persistence_reader
-
 HERE = Path(__file__).resolve().parent
-reader = runpy.run_path(str(HERE.parent / 'dashboard/plugin_api.py'))
-
-
-def snapshot(file):
-    # This is an explicit pre-send action, not an HTTP fallback for missing directives.
-    # There is no client-supplied workspace, profile, session or output filename.
-    sid = os.environ.get('HERMES_SESSION_ID')
-    if not sid:
-        raise ValueError
-    profile = profile_name_for_home(get_hermes_home())
-    home = reader['local_home'](profile)
-    with open_persistence_reader(home / 'state.db') as store:
-        row = store.sessions.get(sid)
-        if (not row or row.hidden or row.session_id != sid or not row.cwd
-                or not profile or row.profile_name != profile):
-            raise ValueError
-        if not reader['local_client'](row):
-            raise ValueError
-        protected = (home, get_default_hermes_root(), '/proc', '/sys', '/dev', '/etc')
-        if any((Path(row.cwd) / file).is_relative_to(root) for root in protected):
-            raise ValueError
-        return row.cwd, reader['read_scene'](row.cwd, file)
 
 
 def render(scene):
@@ -61,30 +31,6 @@ def render(scene):
         if b"Executable doesn't exist" in result.stderr:
             raise RuntimeError('Preview Chromium not found. See README.')
         raise ValueError
-    with Image.open(io.BytesIO(result.stdout), formats=['PNG']) as image:
-        if max(image.size) > 2048:
-            raise ValueError
-        image.verify()
+    if not result.stdout.startswith(b'\x89PNG\r\n\x1a\n'):
+        raise ValueError
     return result.stdout
-
-
-def send(file):
-    before = snapshot(file)
-    png = render(before[1])
-    if snapshot(file) != before:
-        raise ValueError
-    path = cache_image_from_bytes(png, '.png')
-    if validate_media_delivery_path(path) != path:
-        raise ValueError
-    print('MEDIA:' + path)
-
-
-if __name__ == '__main__':
-    if len(sys.argv) != 2:
-        sys.exit('Usage: send.py relative/path.excalidraw')
-    try:
-        send(sys.argv[1])
-    except RuntimeError as err:
-        sys.exit(str(err) if str(err).startswith('Preview ') else 'Preview unavailable.')
-    except Exception:
-        sys.exit('Preview unavailable. Check the owning local session, drawing and renderer.')

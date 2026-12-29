@@ -21,7 +21,7 @@ if args.sync:
 
 version = json.loads(Path('package.json').read_text())['version']
 zip_path = Path(f'dist/hermes-excalidraw-{version}.zip')
-files = ['plugin.yaml', '__init__.py', 'dashboard/manifest.json', 'dashboard/plugin_api.py',
+files = ['plugin.yaml', '__init__.py', 'artifacts.py', 'preview/__init__.py',
          'skills/inline-excalidraw/SKILL.md', 'examples/architecture.excalidraw', 'README.md',
          'preview/send.py', 'preview/render.mjs', 'preview/package.json', 'preview/package-lock.json',
          *runtime]

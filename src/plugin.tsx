@@ -18,7 +18,7 @@ function current() {
   }
 }
 
-function Drawing({ ctx, session, file, editable }) {
+function Drawing({ session, artifact, editable }) {
   const owner = useValue(host.state.focusedSessionOwner)
   const id = useValue(host.state.focusedStoredSessionId)
   const epoch = useGatewayActivationEpoch()
@@ -28,35 +28,32 @@ function Drawing({ ctx, session, file, editable }) {
     return <small>Focus the owning chat to view this drawing.</small>
   return (
     <Snapshot
-      key={JSON.stringify([session, owner.connectionId, owner.profile, epoch, file, editable, attempt])}
-      {...{ ctx, scope, file, editable }}
+      key={JSON.stringify([session, owner.connectionId, owner.profile, epoch, artifact, editable, attempt])}
+      {...{ scope, artifact, editable }}
       retry={() => retry((n) => n + 1)}
     />
   )
 }
 
-function Snapshot({ ctx, scope, file, editable, retry }) {
+function Snapshot({ scope, artifact, editable, retry }) {
   const [value, setValue] = useState(null)
   const [error, setError] = useState('')
   useEffect(() => {
     let live = true
     async function read() {
       if (!canRead(scope, current())) return
-      let message = 'Drawing unavailable. Check the file, size and plugin access.'
+      let message = 'Drawing unavailable. Check the snapshot ID, profile and plugin access.'
       try {
-        const body = {
-          session: scope.id,
-          profile: scope.profile,
-          file,
-          ...(editable ? { editable: true } : {}),
-        }
-        const result = await ctx.rest('/scene', { method: 'POST', body, timeoutMs: 15000 })
+        const result = await host.request('plugin.hermes-excalidraw.scene', {
+          id: artifact,
+        })
         if (!live || !canRead(scope, current())) return
+        if (result?.id !== artifact || typeof result.drawing !== 'string' || typeof result.name !== 'string')
+          throw Error()
         message = 'Invalid or unsupported Excalidraw scene.'
-        if (typeof result.bytes !== 'string' || result.bytes.length > 5592408) throw Error()
-        const bytes = Uint8Array.from(atob(result.bytes), (c) => c.charCodeAt(0))
-        const scene = parseScene(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
-        setValue({ bytes, scene, revision: result.revision })
+        const scene = parseScene(result.drawing)
+        const bytes = new TextEncoder().encode(result.drawing)
+        setValue({ bytes, scene, name: result.name, editable: result.editable === true })
       } catch {
         if (live && canRead(scope, current())) setError(message)
       }
@@ -80,7 +77,7 @@ function Snapshot({ ctx, scope, file, editable, retry }) {
     if (!canRead(scope, current())) return
     const a = document.createElement('a')
     a.href = URL.createObjectURL(new Blob([value.bytes], { type: 'application/octet-stream' }))
-    a.download = file.split('/').pop()
+    a.download = value.name
     a.click()
     setTimeout(() => URL.revokeObjectURL(a.href), 1000)
   }
@@ -93,11 +90,9 @@ function Snapshot({ ctx, scope, file, editable, retry }) {
   return (
     <Viewer
       scene={value.scene}
-      file={file}
+      file={value.name}
       download={download}
-      edit={
-        editable ? { ctx, scope, revision: value.revision, current: () => canRead(scope, current()) } : null
-      }
+      edit={editable && value.editable ? { scope, artifact, current: () => canRead(scope, current()) } : null}
       fail={() => setError('Viewer could not start.')}
     />
   )
@@ -114,12 +109,13 @@ export default {
       data: {
         name: 'excalidraw',
         render(props) {
-          const file = directive(props)
-          return file ? (
+          const artifact = directive(props)
+          if (!props.streaming && props.attrs.file && !artifact)
+            return <small>Legacy drawing: ask the agent to republish this file as a snapshot.</small>
+          return artifact ? (
             <Drawing
-              ctx={ctx}
               session={props.sessionId}
-              file={file}
+              artifact={artifact}
               editable={props.attrs.editable === 'true'}
             />
           ) : (

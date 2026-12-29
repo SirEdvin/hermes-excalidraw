@@ -23,8 +23,9 @@ export function directive({
   const editable = attrs.editable === 'true'
   return !streaming &&
     Object.keys(attrs).length === (editable ? 2 : 1) &&
-    typeof attrs.file === 'string' &&
-    source === `::excalidraw{file="${attrs.file}"${editable ? ' editable="true"' : ''}}`
-    ? attrs.file
+    typeof attrs.id === 'string' &&
+    /^[0-9a-f]{32}$/.test(attrs.id) &&
+    source === `::excalidraw{id="${attrs.id}"${editable ? ' editable="true"' : ''}}`
+    ? attrs.id
     : null
 }

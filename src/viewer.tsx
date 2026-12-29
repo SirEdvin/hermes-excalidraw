@@ -241,7 +241,7 @@ export function Viewer({ scene, file, download, edit, fail }) {
           }}
         >
           {edit ? (
-            <EditorActions {...{ edit, file, frame, nonce, send, ready, button }} />
+            <EditorActions {...{ edit, frame, nonce, send, ready, button }} />
           ) : (
             <span role="status">
               {!ready

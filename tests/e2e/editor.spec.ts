@@ -36,19 +36,6 @@ test('edit and submit a copy through the owning composer', async ({ page }) => {
       original = join(dir, 'architecture.excalidraw'),
       bytes = readFileSync(original)
     const button = (name: string) => page.getByRole('button', { name, exact: true })
-    let denial = 0
-    await expect
-      .poll(
-        async () => {
-          denial = (
-            await page.request.post(origin + '/api/plugins/hermes-excalidraw/copy', { data: {} })
-          ).status()
-          return denial
-        },
-        { timeout: 20000 },
-      )
-      .not.toBe(503)
-    expect([401, 403]).toContain(denial)
     await page.goto(link)
     await page.getByText('Edit diagram', { exact: true }).first().click({ timeout: 15000 })
     const card = page.locator('[data-drawing]')
@@ -77,26 +64,30 @@ test('edit and submit a copy through the owning composer', async ({ page }) => {
       expect(readdirSync(dir)).toEqual(['architecture.excalidraw'])
       await card.screenshot({ path: 'test-results/editor.png' })
       await button('Send back').click()
-      await expect.poll(() => readdirSync(dir).length, { timeout: 7500 }).toBe(2)
-      const copy = readdirSync(dir).find((n) => /^edited-[0-9a-f]{24}\.excalidraw$/.test(n))!
-      expect(JSON.parse(readFileSync(join(dir, copy), 'utf8'))).toEqual(edited)
-      expect(readFileSync(original)).toEqual(bytes)
       const receipt = () =>
-        execFileSync(
-          'python3',
-          [
-            '-c',
-            `import sqlite3,sys;db=sqlite3.connect('file:'+sys.argv[1]+'?mode=ro',uri=True);print(db.execute("SELECT session_id FROM messages WHERE role='user' AND instr(content,?)>0",(sys.argv[2],)).fetchall())`,
-            join(home, '.hermes/state.db'),
-            copy,
-          ],
-          { encoding: 'utf8' },
-        ).trim()
-      await expect.poll(receipt, { timeout: 12000 }).toBe("[('inline-edit',)]")
-      console.log('Confirmed saved edit, original unchanged, transcript receipt', receipt())
+        execFileSync('python3', ['-B', 'tests/e2e/receipt.py'], {
+          encoding: 'utf8',
+          env: {
+            HOME: home,
+            HERMES_HOME: join(home, '.hermes'),
+            PATH: process.env.PATH,
+            PYTHONPATH: process.env.HERMES_SOURCE,
+            TMPDIR: home,
+            HERMES_DISABLE_LAZY_INSTALLS: '1',
+          },
+        }).trim()
+      let returned = 'waiting'
+      await expect.poll(() => (returned = receipt()), { timeout: 25000 }).not.toBe('waiting')
+      expect(JSON.parse(returned.split('\n').pop()!)).toEqual(edited)
+      expect(readdirSync(dir)).toEqual(['architecture.excalidraw'])
+      expect(readFileSync(original)).toEqual(bytes)
+      console.log(
+        'Confirmed composer receipt and retrieved revision through excalidraw_get; original unchanged',
+      )
       expect(errors).toEqual([])
       expect(external).toEqual([])
     } catch (e) {
+      console.log('Visible text', (await page.locator('body').innerText()).slice(-520))
       console.log('Editor status', await card.innerText({ timeout: 1000 }).catch(() => ''))
       await page.screenshot({ path: 'test-results/edit-failure.png', timeout: 2500 }).catch(() => {})
       throw e
