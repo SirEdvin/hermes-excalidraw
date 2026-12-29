@@ -1,0 +1,23 @@
+{
+  "name": "hermes-excalidraw",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --test tests/scene/*.test.ts tests/source/*.test.ts && python3 -m unittest discover -s tests/source",
+    "package": "python3 scripts/package.py",
+    "e2e": "python3 -B tests/e2e/policy.py && playwright test tests/e2e --workers=1"
+  },
+  "dependencies": {
+    "@excalidraw/excalidraw": "0.18.1",
+    "@fontsource/nunito": "5.2.7",
+    "react": "18.3.1",
+    "react-dom": "18.3.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.61.1",
+    "esbuild": "0.28.2",
+    "prettier": "3.6.2"
+  }
+}
