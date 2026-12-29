@@ -6,8 +6,8 @@ const base = 'node_modules/@excalidraw/excalidraw/dist/prod/'
 const font =
   'data:font/woff2;base64,' +
   readFileSync('node_modules/@fontsource/nunito/files/nunito-latin-400-normal.woff2').toString('base64')
-const runtime = await build({
-  entryPoints: ['src/guest.tsx'],
+const compile = (entry) => build({
+  entryPoints: [entry],
   bundle: true,
   minify: true,
   write: false,
@@ -42,16 +42,22 @@ const runtime = await build({
     },
   ],
 })
+const runtime = await compile('src/guest.tsx')
+const preview = await compile('src/preview.ts')
 const css = readFileSync(base + 'index.css', 'utf8').replace(
   /url\("\.\/fonts\/Assistant\/.*?"\)/g,
   `url(${font})`,
 )
-const js = runtime.outputFiles[0].text.replaceAll(/<\/script/gi, '<\\/script')
-const html = `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'"><style>${css}
+const page = (bundle) => {
+  const js = bundle.outputFiles[0].text.replaceAll(/<\/script/gi, '<\\/script')
+  return `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'"><style>${css}
 html,body,#root{width:100%;height:100%;margin:0;overflow:hidden}
 .excalidraw .layer-ui__wrapper,.excalidraw .App-menu,.excalidraw .App-bottom-bar{display:none!important}
 </style><div id="root" inert></div><script>${js}</script>`
-const src = 'data:text/html;base64,' + Buffer.from(html).toString('base64')
+}
+mkdirSync('dist/preview', { recursive: true })
+writeFileSync('dist/preview/render.html', page(preview))
+const src = 'data:text/html;base64,' + Buffer.from(page(runtime)).toString('base64')
 const host = await build({
   entryPoints: ['src/plugin.tsx'],
   bundle: true,
@@ -67,6 +73,6 @@ const host = await build({
 const payload = host.outputFiles[0].contents
 if (payload.length > 16 * 1024 * 1024) throw Error('Hermes entry limit exceeded')
 writeFileSync('dist/desktop/plugin.js', payload)
-writeFileSync('dist/inputs.json', JSON.stringify(Object.keys(runtime.metafile.inputs).sort()))
+writeFileSync('dist/inputs.json', JSON.stringify(Object.keys({ ...runtime.metafile.inputs, ...preview.metafile.inputs }).sort()))
 console.log('plugin.js bytes:', payload.length)
 await import('./notices.mjs')

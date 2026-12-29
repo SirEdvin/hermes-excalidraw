@@ -43,6 +43,20 @@ test('packaged directive in the gateway Webapp', async ({ page, browser }) => {
         .toContain('Nunito')
       await card.scrollIntoViewIfNeeded()
     }
+    const preview = async () => {
+      const image = page.locator('img').filter({ visible: true })
+      await expect
+        .poll(
+          () =>
+            image.evaluateAll(
+              (items: HTMLImageElement[]) =>
+                items.filter((img) => img.complete && img.naturalWidth === 2048 && img.naturalHeight === 957)
+                  .length,
+            ),
+          { timeout: 10000 },
+        )
+        .toBe(1)
+    }
     const download = async (expected: Buffer) => {
       const event = page.waitForEvent('download', { timeout: 5000 })
       await button('Download original').click()
@@ -74,13 +88,16 @@ test('packaged directive in the gateway Webapp', async ({ page, browser }) => {
       // The launch link can be available while the gateway still returns 503.
       let deniedStatus = 0
       await expect
-        .poll(async () => {
-          const response = await page.request.post(endpoint, {
-            data: { session: 'inline-north', profile: 'default', file: 'docs/architecture.excalidraw' },
-          })
-          deniedStatus = response.status()
-          return deniedStatus
-        }, { timeout: 20000 })
+        .poll(
+          async () => {
+            const response = await page.request.post(endpoint, {
+              data: { session: 'inline-north', profile: 'default', file: 'docs/architecture.excalidraw' },
+            })
+            deniedStatus = response.status()
+            return deniedStatus
+          },
+          { timeout: 20000 },
+        )
         .not.toBe(503)
       expect([401, 403]).toContain(deniedStatus)
       await page.goto(link)
@@ -89,6 +106,7 @@ test('packaged directive in the gateway Webapp', async ({ page, browser }) => {
       await expect(page.getByText('A plain example:', { exact: true })).toBeAttached()
       await expect(page.locator('pre').filter({ hasText: '::excalidraw' }).first()).toBeAttached()
       await expect(page.getByText('End of diagram.', { exact: true })).toBeVisible()
+      await preview()
       const start = await view()
       console.log('Initial', start, 'unauthenticated', deniedStatus)
       const rendered = () => guest().evaluate(() => JSON.parse(document.body.dataset.rendered!))
@@ -118,15 +136,30 @@ test('packaged directive in the gateway Webapp', async ({ page, browser }) => {
       await page.mouse.up()
       await expect.poll(async () => (await view()).x).toBeLessThan(start.x)
       const dragged = await view()
+      // The image and viewer can move as the conversation scrolls. A pinch is a
+      // new gesture; hit-test both fingers at the current position, not the drag's.
+      await expect(pad).toHaveAttribute('aria-pressed', 'true')
+      await pad.scrollIntoViewIfNeeded()
+      const touch = await pad.evaluate((node) => {
+        const box = node.getBoundingClientRect()
+        const x = box.x + box.width / 2,
+          y = box.y + box.height / 2
+        if (![x - 65, x + 65].every((u) => document.elementFromPoint(u, y) === node))
+          throw Error('Pinch surface obscured')
+        return { x, y }
+      })
       const cdp = await page.context().newCDPSession(page)
-      for (const gap of [30, 45, 65])
+      for (const gap of [30, 45, 65]) {
         await cdp.send('Input.dispatchTouchEvent', {
           type: gap === 30 ? 'touchStart' : 'touchMove',
           touchPoints: [
-            { x: x - gap, y, id: 1 },
-            { x: x + gap, y, id: 2 },
+            { x: touch.x - gap, y: touch.y, id: 1 },
+            { x: touch.x + gap, y: touch.y, id: 2 },
           ],
         })
+        // Wait for each move to reach the guest before releasing the contacts.
+        if (gap > 30) await expect.poll(async () => (await view()).z).toBeCloseTo(dragged.z * (gap / 30), 4)
+      }
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
       const finalZoom = dragged.z * (65 / 30)
       await expect.poll(async () => (await view()).z).toBeCloseTo(finalZoom, 4)
@@ -275,6 +308,8 @@ test('packaged directive in the gateway Webapp', async ({ page, browser }) => {
       await expect(page.getByText('End of diagram.', { exact: true })).toBeVisible({ timeout: 10000 })
       await expect(page.locator('p').filter({ hasText: '::excalidraw' }).first()).toBeVisible()
       await expect(card).toHaveCount(0)
+      await preview()
+      expect(external).toEqual([])
       expect(reads).toEqual(count)
       console.log(
         'Reopen, delayed switch, retry, download and disable passed. External requests:',

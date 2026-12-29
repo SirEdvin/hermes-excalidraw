@@ -11,7 +11,7 @@ export async function webapp(run) {
   const profile = join(home, '.hermes')
   const plugins = join(profile, 'plugins')
   mkdirSync(plugins, { recursive: true })
-  const env = {
+  const env: Record<string, string | undefined> = {
     PATH: process.env.PATH,
     HOME: home,
     HERMES_HOME: profile,
@@ -40,8 +40,21 @@ export async function webapp(run) {
       auxiliary: { title_generation: { enabled: false } },
     }),
   )
-  py('-m', 'zipfile', '-e', 'dist/hermes-excalidraw-0.1.1.zip', plugins)
-  py('tests/e2e/seed.py')
+  py('-m', 'zipfile', '-e', 'dist/hermes-excalidraw-0.2.0.zip', plugins)
+  execFileSync('npm', [
+    'ci',
+    '--prefix',
+    join(plugins, 'hermes-excalidraw/preview'),
+    '--offline',
+    '--ignore-scripts',
+    '--no-audit',
+    '--no-fund',
+  ])
+  if (process.env.CHROMIUM) env['CHROMIUM'] = process.env.CHROMIUM
+  env['PLAYWRIGHT_BROWSERS_PATH'] =
+    process.env.PLAYWRIGHT_BROWSERS_PATH || join(process.env.HOME!, '.cache/ms-playwright')
+  env['HERMES_MEDIA_DELIVERY_STRICT'] = '1'
+  py('tests/e2e/seed.py', '--with-preview')
   const child = spawn('python3', ['-m', 'gateway.run'], { env, stdio: ['ignore', 'pipe', 'pipe'] })
   for (const pipe of [child.stdout, child.stderr]) pipe.resume()
   try {

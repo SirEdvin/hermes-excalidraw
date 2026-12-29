@@ -27,7 +27,7 @@ class PolicyTest(unittest.TestCase):
             'HERMES_MANAGED_DIR': str(cls.managed), 'TMPDIR': str(root),
             'HERMES_DISABLE_LAZY_INSTALLS': '1', 'GIT_CEILING_DIRECTORIES': str(root),
         }, clear=True))
-        with ZipFile('dist/hermes-excalidraw-0.1.1.zip') as archive:
+        with ZipFile('dist/hermes-excalidraw-0.2.0.zip') as archive:
             path = archive.extract('hermes-excalidraw/dashboard/plugin_api.py', cls.home / 'plugins')
         spec = importlib.util.spec_from_file_location('packaged_reader', path)
         cls.api = importlib.util.module_from_spec(spec)

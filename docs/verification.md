@@ -1,3 +1,7 @@
+# Portable PNG verification (0.2.0)
+
+The packaged integration test installs the locked preview dependency offline, creates a disposable local session without any stored drawing directive, and runs the same agent-side helper used before a reply. Hermes must extract exactly one native image, accept its private cache path under strict delivery policy, and leave the drawing untouched. Traversal, symlink, remote terminal, missing session, malformed, empty and external-file fixtures must never emit a media line. The Webapp must decode that PNG both alongside the interactive canvas and after the UI plugin is disabled. Browser touch emulation is not a native Android or Electron run.
+
 # 0.1.1 verification
 
 Reference: Hermes Agent `958a682d22feafc6d93a7037f24b51b8128f000a` (Webapp client `1.1.2+2845`, gateway `1.1.2`), Linux, Python 3.14.9, Node 24.15.0, npm 11.12.1, Chromium 151.0.7922.34 headless. See the [build and test sequence](../README.md). Run `npm run e2e` after packaging, with `HERMES_SOURCE` set to the matching checkout and `python3` from the Hermes environment. `CHROMIUM` optionally selects an existing browser executable.

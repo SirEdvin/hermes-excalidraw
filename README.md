@@ -1,15 +1,15 @@
-# Hermes Excalidraw · 0.1.1
+# Hermes Excalidraw · 0.2.0
 
 Explore a workspace diagram **inside an assistant reply** in Hermes Webapp. The plugin displays a real read-only Excalidraw canvas. No separate editor, cloud account, file picker or diagram upload.
 
 ## Install the release ZIP
 
-Use `hermes-excalidraw-0.1.1.zip`, not GitHub's source archive. Verify it against the release checksum. The package includes a Python reader and a bundled UI; install only trusted code. No Node installation is needed to use it.
+Use `hermes-excalidraw-0.2.0.zip`, not GitHub's source archive. Verify it against the release checksum. The package includes a Python reader and a bundled UI; install only trusted code. The interactive viewer alone needs no Node installation. For portable image previews also complete the setup below.
 
 1. On the **gateway machine**, unpack into the intended profile's `plugins/` directory. For a default installation:
 
    ```sh
-   unzip -n hermes-excalidraw-0.1.1.zip -d "${HERMES_HOME:-$HOME/.hermes}/plugins"
+   unzip -n hermes-excalidraw-0.2.0.zip -d "${HERMES_HOME:-$HOME/.hermes}/plugins"
    hermes plugins enable hermes-excalidraw
    ```
 
@@ -21,7 +21,25 @@ Use `hermes-excalidraw-0.1.1.zip`, not GitHub's source archive. Verify it agains
    ::excalidraw{file="docs/architecture.excalidraw"}
    ```
 
-If the client lacks the plugin, ask for a normal file attachment. To roll back, turn off the UI, disable the backend with `hermes plugins disable hermes-excalidraw`, remove the installed package and restart. The directive remains text. Drawings stay in the workspace.
+## Portable PNG previews
+
+The included skill sends a standard Hermes image for a new drawing, independently of the Webapp viewer. A shared reply includes the live directive as well. A known Android-only or preview-only reply can omit the directive. This is an agent delivery step, not an Android plugin: raw directives and historical messages are not rewritten. Images are snapshots in the profile media cache and may expire; the original stays in the workspace.
+
+On the local gateway, use Node 22+ with npm, Chromium and the Hermes Python environment (including Pillow). Set up only the preview dependencies, in the intended profile:
+
+```sh
+home="${HERMES_HOME:-$HOME/.hermes}"
+plugin="$home/plugins/hermes-excalidraw"
+npm ci --prefix "$plugin/preview" --ignore-scripts --no-audit --no-fund
+# If Chromium isn't already installed for Playwright:
+"$plugin/preview/node_modules/.bin/playwright-core" install chromium --only-shell
+```
+
+The helper honors `CHROMIUM` or a single existing Linux x64 Playwright headless shell in the user's browser cache. If `inline-excalidraw` isn't discoverable, link `skills/inline-excalidraw` from the plugin into the profile's `skills/` without replacing an existing entry. In a new local chat ask **Show docs/architecture.excalidraw inline.** The helper verifies the owning session, checks local terminal policy, reads only the workspace drawing, renders offline and rechecks the input before emitting a `MEDIA:` line. No server, public link or remote drawing storage is involved. If preview generation fails the viewer remains available.
+
+## Rollback
+
+To roll back, remove any skill link you added, turn off the UI, disable the backend with `hermes plugins disable hermes-excalidraw`, remove the installed package and restart. The directive remains text. Drawings stay in the workspace.
 
 ## Reading a drawing
 
@@ -50,8 +68,8 @@ npm run build
 npm test
 npm run package
 npm run e2e
-unzip -l dist/hermes-excalidraw-0.1.1.zip
-sha256sum dist/hermes-excalidraw-0.1.1.zip
+unzip -l dist/hermes-excalidraw-0.2.0.zip
+sha256sum dist/hermes-excalidraw-0.2.0.zip
 openspec validate add-inline-viewer --type change --strict --no-interactive
 git diff --check
 ```
