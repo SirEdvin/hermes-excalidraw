@@ -7,7 +7,7 @@
     "build": "node scripts/build.mjs",
     "test": "node --test tests/scene/*.test.ts tests/source/*.test.ts && python3 -m unittest discover -s tests/source",
     "package": "python3 scripts/package.py",
-    "e2e": "playwright test tests/e2e --workers=1"
+    "e2e": "python3 -B tests/e2e/policy.py && playwright test tests/e2e --workers=1"
   },
   "dependencies": {
     "@excalidraw/excalidraw": "0.18.1",

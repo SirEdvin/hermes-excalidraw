@@ -70,17 +70,84 @@ def resolve_scene(store, profile, session, file, *, protected=()):
     return data
 
 
+def local_home(profile: str) -> Path:
+    """Require agreement between the request binding and the owner's current policy."""
+    from agent.runtime_scope import owns_bound_scope
+    from agent.secret_scope import current_secret_scope, current_secret_scope_home, is_multiplex_active
+    from hermes_cli.plugin_isolation import HOST_PROCESS_ENV, home_moved_refusal, is_launch_home
+    from hermes_cli.profiles_run_elsewhere import home_runs_elsewhere
+    from hermes_constants import get_hermes_home, hermes_home_key, profile_name_for_home
+    from hermes_scope import current_scope
+
+    home = get_hermes_home()
+    if (profile_name_for_home(home) != profile or home_moved_refusal(home) or home_runs_elsewhere(home)
+            or os.environ.get(HOST_PROCESS_ENV) == '1'):
+        # A separate plugin host cannot attest to the gateway's launch environment.
+        raise ValueError
+    launch = is_launch_home(home)
+    multiplex = is_multiplex_active()
+    stamp = current_secret_scope_home()
+    if ((current_scope() is not None and not owns_bound_scope(home))
+            or (multiplex and current_secret_scope() is None)
+            or (stamp is not None and hermes_home_key(stamp) != hermes_home_key(home))
+            or (not launch and not stamp)):
+        raise ValueError
+    require_local_terminal(home, launch=launch, multiplex=multiplex)
+    return home
+
+
+def require_local_terminal(home: Path, *, launch: bool, multiplex: bool) -> None:
+    from hermes_cli import managed_scope
+    from hermes_cli.config_backend import config_exists, read_config_doc_readonly
+    from hermes_cli.profile_env import load_env_file
+    from terminal_backends.terminal_scope import build_profile_terminal_scope, get_terminal_scope, terminal_env
+    from tui_gateway.launch_profile_policy import launch_terminal_env
+
+    # Webapp binds the profile but not necessarily a terminal. Never let a
+    # refusal or incomplete bound policy fall through to process defaults.
+    if get_terminal_scope() is not None and terminal_env('TERMINAL_ENV') != 'local':
+        raise ValueError
+    overlay = None
+    if launch:
+        # Only the single-profile process owns the live environment. Do not
+        # freeze it early or consult it for a secondary profile.
+        env = launch_terminal_env() if multiplex else os.environ
+        if 'TERMINAL_ENV' in env:
+            overlay = {'TERMINAL_ENV': env['TERMINAL_ENV']}
+            if overlay['TERMINAL_ENV'] != 'local':
+                raise ValueError
+
+    # The host merges by precedence. A local override must not mask a
+    # conflicting declaration when interpreting a stored workspace path.
+    config = home / 'config.yaml'
+    raw = read_config_doc_readonly(config) if config_exists(config) else None
+    for doc in (raw, managed_scope.load_managed_config(strict=True)):
+        if doc is None:
+            continue
+        terminal = doc.get('terminal', {})
+        if not isinstance(terminal, dict) or any(
+                terminal[k] != 'local' for k in ('backend', 'env_type') if k in terminal):
+            raise ValueError
+    dotenv = load_env_file(home / '.env')
+    if 'TERMINAL_ENV' in dotenv and dotenv['TERMINAL_ENV'] != 'local':
+        raise ValueError
+    policy = build_profile_terminal_scope(home, env_overlay=overlay)
+    if policy.get('TERMINAL_ENV') != 'local':
+        raise ValueError
+
+
 @router.post('/scene')
 def scene(ref: Reference, response: Response):
-    from hermes_constants import get_default_hermes_root, get_hermes_home, profile_name_for_home
+    from hermes_cli.config_backend import ConfigBackendUnavailable
+    from hermes_constants import get_default_hermes_root
     from persistence_assembly import open_persistence_reader
-    from hermes_cli.config import load_config
-    home = get_hermes_home()
     response.headers['Cache-Control'] = 'no-store'
     try:
-        if (profile_name_for_home(home) != ref.profile
-                or load_config().get('terminal', {}).get('backend', 'local') != 'local'):
-            raise ValueError
+        home = local_home(ref.profile)
+    except (Exception, ConfigBackendUnavailable):
+        # Policy resolution can refuse, fail to parse or lose its config backend.
+        raise HTTPException(404, 'Drawing unavailable') from None
+    try:
         with open_persistence_reader(home / 'state.db') as store:
             data = resolve_scene(store, ref.profile, ref.session, ref.file,
                                  protected=(home, get_default_hermes_root(), '/proc', '/sys', '/dev', '/etc'))
