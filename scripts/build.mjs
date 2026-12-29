@@ -43,7 +43,6 @@ const compile = (entry) => build({
   ],
 })
 const runtime = await compile('src/guest.tsx')
-const preview = await compile('src/preview.ts')
 const css = readFileSync(base + 'index.css', 'utf8').replace(
   /url\("\.\/fonts\/Assistant\/.*?"\)/g,
   `url(${font})`,
@@ -56,8 +55,6 @@ html,body,#root{width:100%;height:100%;margin:0;overflow:hidden}
 #root .default-sidebar-trigger,#root .library-button,#root .main-menu-trigger,#root .help-icon{display:none!important}
 </style><div id="root" inert></div><script>${js}</script>`
 }
-mkdirSync('dist/preview', { recursive: true })
-writeFileSync('dist/preview/render.html', page(preview))
 const src = 'data:text/html;base64,' + Buffer.from(page(runtime)).toString('base64')
 const host = await build({
   entryPoints: ['src/plugin.tsx'],
@@ -67,13 +64,14 @@ const host = await build({
   format: 'esm',
   target: 'es2022',
   external: ['@hermes/plugin-sdk', 'react', 'react/jsx-runtime'],
-  define: { GUEST: JSON.stringify(src) },
+  // Share one offline page with the PNG helper, without executing host code.
+  banner: { js: `const GUEST = ${JSON.stringify(src)};` },
   write: false,
   metafile: true,
 })
 const payload = host.outputFiles[0].contents
 if (payload.length > 16 * 1024 * 1024) throw Error('Hermes entry limit exceeded')
 writeFileSync('dist/desktop/plugin.js', payload)
-writeFileSync('dist/inputs.json', JSON.stringify(Object.keys({ ...runtime.metafile.inputs, ...preview.metafile.inputs }).sort()))
+writeFileSync('dist/inputs.json', JSON.stringify(Object.keys(runtime.metafile.inputs).sort()))
 console.log('plugin.js bytes:', payload.length)
 await import('./notices.mjs')

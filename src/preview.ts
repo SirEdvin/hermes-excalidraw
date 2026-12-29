@@ -2,7 +2,7 @@ import { exportToCanvas, restoreElements } from '@excalidraw/excalidraw'
 import { parseScene } from './scene'
 
 // Only the trusted build is in the page markup. Scene text arrives as a value, never as HTML.
-window.renderPreview = async (text: string) => {
+export async function renderPreview(text: string) {
   const { elements, files } = parseScene(text)
   if (!elements.length) throw Error('Empty drawing')
   await Promise.all(

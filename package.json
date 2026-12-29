@@ -1,11 +1,12 @@
 {
   "name": "hermes-excalidraw",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "private": true,
   "type": "module",
   "scripts": {
     "build": "node scripts/build.mjs",
     "test": "node --test tests/scene/*.test.ts tests/source/*.test.ts && python3 -m unittest discover -s tests/source",
+    "sync-runtime": "python3 scripts/package.py --sync",
     "package": "python3 scripts/package.py",
     "e2e": "python3 -B tests/e2e/policy.py && playwright test tests/e2e --workers=1"
   },

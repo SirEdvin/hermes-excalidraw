@@ -1,3 +1,4 @@
+import { renderPreview } from './preview'
 import { createRoot } from 'react-dom/client'
 import { Excalidraw, getCommonBounds } from '@excalidraw/excalidraw'
 
@@ -80,7 +81,8 @@ function render(scene) {
   return draw
 }
 let repaint
-addEventListener('message', async (event) => {
+if (window === parent) window.renderPreview = renderPreview
+else addEventListener('message', async (event) => {
   const d = event.data
   if (event.source !== parent || !d || typeof d.nonce !== 'string') return
   if (!nonce && d.type === 'init') {

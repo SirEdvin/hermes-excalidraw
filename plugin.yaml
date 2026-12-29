@@ -1,3 +1,4 @@
 name: hermes-excalidraw
-version: 0.3.0
+version: 0.3.1
+requires_hermes: ">=1.1.2"
 description: Inline drawings with opt-in editing and copy-based replies

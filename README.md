@@ -1,21 +1,35 @@
-# Hermes Excalidraw · 0.3.0
+# Hermes Excalidraw · 0.3.1
 
 Explore a workspace diagram **inside an assistant reply** in Hermes Webapp. Read-only by default. Opt into the built-in editor to return a new workspace copy to the same conversation, without a separate app or drawing service.
 
-## Install the release ZIP
+## Install from GitHub
 
-Use `hermes-excalidraw-0.3.0.zip`, not GitHub's source archive. Verify it against the release checksum. The package includes a Python reader and a bundled UI; install only trusted code. The interactive viewer alone needs no Node installation. For portable image previews also complete the setup below.
+On the **gateway machine** with Hermes Agent 1.1.2 or newer, run this in the intended profile:
 
-1. On the **gateway machine**, unpack into the intended profile's `plugins/` directory. For a default installation:
+```sh
+hermes plugins install SirEdvin/hermes-excalidraw --enable
+```
 
-   ```sh
-   unzip -n hermes-excalidraw-0.3.0.zip -d "${HERMES_HOME:-$HOME/.hermes}/plugins"
-   hermes plugins enable hermes-excalidraw
-   ```
+This installs the current default branch, not necessarily the latest release. For a reproducible install append `--ref` followed by the full 40-character release commit. For a named profile use `hermes -p NAME plugins install ...`. When migrating from a ZIP, first move the old `hermes-excalidraw` directory outside `plugins/` as a backup. Don't merge installations.
 
-   For upgrades, move the old `hermes-excalidraw` folder outside `plugins/` as a backup before extracting. `unzip -n` skips existing files. Check that `plugins/hermes-excalidraw/plugin.yaml` and `desktop/plugin.js` inside that package exist. For a named profile use its home and `hermes -p NAME plugins enable hermes-excalidraw`.
-2. Restart that gateway normally. In Webapp open **Capabilities → Plugins**, rescan if necessary and enable the **Inline Excalidraw** UI. Reload the tab. The gateway must have the backend enabled as well; the UI alone cannot read files.
-3. Copy the package's `examples/architecture.excalidraw` to `docs/architecture.excalidraw` in a new chat workspace. Ask **Show docs/architecture.excalidraw inline.** The included `skills/inline-excalidraw/SKILL.md` explains delivery. The assistant should emit this paragraph, without the fence, separated from surrounding text by blank lines:
+The repository includes the compiled UI, Python backend and `hermes-excalidraw:inline-excalidraw` skill. No build, Node, separate skill link or external drawing service is required for the interactive viewer or editor. PNG previews need the extra setup below. Install only trusted plugins: this code runs inside the gateway. It reads the owning session, transcript, terminal policy and referenced workspace drawing. **Send back** creates a sibling file. Optional PNG export starts a local browser and writes to the Hermes media cache. No API keys are required.
+
+### Alternative: release ZIP
+
+Verify `hermes-excalidraw-0.3.1.zip` against the release checksum. For the default profile:
+
+```sh
+sha256sum -c hermes-excalidraw-0.3.1.zip.sha256
+unzip -n hermes-excalidraw-0.3.1.zip -d "${HERMES_HOME:-$HOME/.hermes}/plugins"
+hermes plugins enable hermes-excalidraw
+```
+
+For upgrades back up the old package outside `plugins/` first. `unzip -n` skips existing files.
+
+### Activate and test either installation
+
+1. Restart that gateway normally. In Webapp open **Capabilities → Plugins**, rescan if necessary and enable the **Inline Excalidraw** UI. Reload the tab. The gateway must have the backend enabled as well; the UI alone cannot read files.
+2. Copy the package's `examples/architecture.excalidraw` to `docs/architecture.excalidraw` in a new chat workspace. Ask **Show docs/architecture.excalidraw inline.** The included `skills/inline-excalidraw/SKILL.md` explains delivery. The assistant should emit this paragraph, without the fence, separated from surrounding text by blank lines:
 
    ```text
    ::excalidraw{file="docs/architecture.excalidraw"}
@@ -48,7 +62,7 @@ npm ci --prefix "$plugin/preview" --ignore-scripts --no-audit --no-fund
 "$plugin/preview/node_modules/.bin/playwright-core" install chromium --only-shell
 ```
 
-The helper honors `CHROMIUM` or the highest numbered installed Linux x64 Playwright headless shell in the user's browser cache. If `inline-excalidraw` isn't discoverable, link `skills/inline-excalidraw` from the plugin into the profile's `skills/` without replacing an existing entry. In a new local chat ask **Show docs/architecture.excalidraw inline.** The helper verifies the owning session, checks local terminal policy, reads only the workspace drawing, renders offline and rechecks the input before emitting a `MEDIA:` line. No server, public link or remote drawing storage is involved. If preview generation fails the viewer remains available.
+The helper honors `CHROMIUM` or the highest numbered installed Linux x64 Playwright headless shell in the user's browser cache. The enabled plugin registers its skill in new sessions. In a new local chat ask **Show docs/architecture.excalidraw inline.** The helper verifies the owning session, checks local terminal policy, reads only the workspace drawing, renders offline and rechecks the input before emitting a `MEDIA:` line. No server, public link or remote drawing storage is involved. If preview generation fails the viewer remains available.
 
 ## Rollback
 
@@ -67,7 +81,7 @@ Tested with the gateway Webapp from Hermes `958a682d22fe` on Linux. The viewer a
 
 The gateway must have local POSIX access to a trusted session working directory. Send back additionally requires write permission in the source directory. Use a dedicated project, not a home or system directory. The reader relies on Hermes authentication and profile authorization, not a new multi-user ACL. It looks up the focused, unambiguous stored chat and the exact assistant paragraph in that profile's current transcript. It won't substitute the active working directory, reach a remote terminal filesystem, or follow links. Missing ownership, nonlocal backends, hidden chats and inherited history without an owning directive are unavailable. Use `/` separators, up to 512 characters, letters, digits, underscores, hyphens, internal spaces or dots. No hidden components, URLs, absolute names, symlinks or hard links.
 
-The reader requires the gateway's in-process plugin route and a **local** terminal policy. If the drawing is unavailable, check the owning profile's `.env`, `terminal.backend` in `config.yaml`, managed settings and the gateway's launch `TERMINAL_ENV`. Conflicting settings are rejected even when a local override would win. A separate plugin host cannot verify the gateway's policy; use an ordinary attachment there rather than weakening isolation.
+The backend uses internal Hermes APIs for session ownership and terminal policy. These can change between releases and are reported by plugin validation. The reader requires the gateway's in-process plugin route and a **local** terminal policy. If the drawing is unavailable, check the owning profile's `.env`, `terminal.backend` in `config.yaml`, managed settings and the gateway's launch `TERMINAL_ENV`. Conflicting settings are rejected even when a local override would win. A separate plugin host cannot verify the gateway's policy; use an ordinary attachment there rather than weakening isolation.
 
 Supported: UTF-8 Excalidraw v2 JSON, up to 4 MiB and 2,000 elements. Basic shapes, labels, frames, lines, arrows, freehand strokes and up to 256 embedded static PNGs (4,096 pixels per axis, 16 megapixels total). Budgets: 100,000 points, 16,384 characters per label and 200,000 total, coordinates within ±1,000,000. The render copy normalizes fonts to local Nunito (Latin subset), line ends, pressure and image transforms; expect differences from the editor. No active links, external images, embedded sites, scripts or arbitrary saved app settings. The SDK's opaque sandbox receives data, never the original file or authentication details.
 
@@ -81,10 +95,10 @@ npm run build
 npm test
 npm run package
 npm run e2e
-unzip -l dist/hermes-excalidraw-0.3.0.zip
-sha256sum dist/hermes-excalidraw-0.3.0.zip
+unzip -l dist/hermes-excalidraw-0.3.1.zip
+sha256sum dist/hermes-excalidraw-0.3.1.zip
 openspec validate add-inline-viewer --type change --strict --no-interactive
 git diff --check
 ```
 
-The package command uses an explicit inventory and fixed ZIP timestamps. The build includes Excalidraw, React, local fonts and their third-party notices. The browser test creates its own temporary home, sessions and loopback gateway, never a running profile. See `docs/verification.md` in the source tree for coverage and reproduction details.
+After changing the UI, rebuild and run `npm run sync-runtime` to update the two generated files in Git. Review them before committing. `npm run package` refuses mismatches between the build and the Git runtime. The package command uses an explicit inventory and fixed ZIP timestamps. The build includes Excalidraw, React, local fonts and their third-party notices. The browser test creates its own temporary home, sessions and loopback gateway, never a running profile. See `docs/verification.md` in the source tree for coverage and reproduction details.

@@ -40,7 +40,7 @@ export async function webapp(run, withPreview = true) {
       auxiliary: { title_generation: { enabled: false } },
     }),
   )
-  py('-m', 'zipfile', '-e', 'dist/hermes-excalidraw-0.3.0.zip', plugins)
+  py('-m', 'zipfile', '-e', 'dist/hermes-excalidraw-0.3.1.zip', plugins)
   if (withPreview)
     execFileSync('npm', [
       'ci',

@@ -184,7 +184,7 @@ def local_home(profile: str) -> Path:
 def require_local_terminal(home: Path, *, launch: bool, multiplex: bool) -> None:
     from hermes_cli import managed_scope
     from hermes_cli.config_backend import config_exists, read_config_doc_readonly
-    from hermes_cli.profile_env import load_env_file
+    from hermes_cli.config import load_env
     from terminal_backends.terminal_scope import build_profile_terminal_scope, get_terminal_scope, terminal_env
     from tui_gateway.launch_profile_policy import launch_terminal_env
 
@@ -213,8 +213,9 @@ def require_local_terminal(home: Path, *, launch: bool, multiplex: bool) -> None
         if not isinstance(terminal, dict) or any(
                 terminal[k] != 'local' for k in ('backend', 'env_type') if k in terminal):
             raise ValueError
-    dotenv = load_env_file(home / '.env')
-    if 'TERMINAL_ENV' in dotenv and dotenv['TERMINAL_ENV'] != 'local':
+    # Consult Hermes for the bound profile, not a path or a merged value
+    # that could hide a conflicting backend behind a local override.
+    if load_env().get('TERMINAL_ENV', 'local') != 'local':
         raise ValueError
     policy = build_profile_terminal_scope(home, env_overlay=overlay)
     if policy.get('TERMINAL_ENV') != 'local':
