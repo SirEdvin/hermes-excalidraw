@@ -20,10 +20,11 @@ export function directive({
   source: string
   streaming: boolean
 }) {
+  const editable = attrs.editable === 'true'
   return !streaming &&
-    Object.keys(attrs).length === 1 &&
+    Object.keys(attrs).length === (editable ? 2 : 1) &&
     typeof attrs.file === 'string' &&
-    source === `::excalidraw{file="${attrs.file}"}`
+    source === `::excalidraw{file="${attrs.file}"${editable ? ' editable="true"' : ''}}`
     ? attrs.file
     : null
 }

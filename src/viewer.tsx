@@ -1,8 +1,9 @@
+import { EditorActions } from './editor'
 import { SandboxedFrame, useTheme } from '@hermes/plugin-sdk'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 declare const GUEST: string
-export function Viewer({ scene, file, download, fail }) {
+export function Viewer({ scene, file, download, edit, fail }) {
   const frame = useRef<HTMLIFrameElement>(null),
     dialog = useRef<HTMLDialogElement>(null)
   const pad = useRef<HTMLButtonElement>(null),
@@ -42,7 +43,7 @@ export function Viewer({ scene, file, download, fail }) {
         timer = window.setTimeout(fail, 20000)
       }
     })
-    observer.observe(pad.current!)
+    observer.observe(dialog.current!)
     return () => {
       observer.disconnect()
       clearTimeout(timer)
@@ -56,6 +57,7 @@ export function Viewer({ scene, file, download, fail }) {
     zoom(factor, x - box.left - box.width / 2, y - box.top - box.height / 2)
   }
   useEffect(() => {
+    if (edit) return
     const node = pad.current!
     function wheel(e: WheelEvent) {
       if (!active) return
@@ -150,12 +152,16 @@ export function Viewer({ scene, file, download, fail }) {
             {file.split('/').pop()}
           </strong>
           <div style={{ display: 'flex', gap: 4 }}>
-            <button style={button} aria-label="Zoom out" onClick={() => zoom(0.8)}>
-              −
-            </button>
-            <button style={button} aria-label="Zoom in" onClick={() => zoom(1.25)}>
-              +
-            </button>
+            {!edit && (
+              <>
+                <button style={button} aria-label="Zoom out" onClick={() => zoom(0.8)}>
+                  −
+                </button>
+                <button style={button} aria-label="Zoom in" onClick={() => zoom(1.25)}>
+                  +
+                </button>
+              </>
+            )}
             <button style={button} onClick={() => send('fit')}>
               Fit
             </button>
@@ -164,57 +170,65 @@ export function Viewer({ scene, file, download, fail }) {
             </button>
           </div>
         </div>
-        <div style={{ position: 'relative', height: 'clamp(240px,40vh,440px)', flex: full ? 1 : undefined }}>
-          <div inert={true} style={{ height: '100%', pointerEvents: 'none' }}>
+        <div
+          style={{
+            position: 'relative',
+            height: edit ? 'clamp(390px,48vh,580px)' : 'clamp(240px,40vh,440px)',
+            flex: full ? 1 : undefined,
+          }}
+        >
+          <div inert={!edit} style={{ height: '100%', pointerEvents: edit ? 'auto' : 'none' }}>
             <SandboxedFrame
               title="Excalidraw canvas"
               ref={frame}
               src={GUEST}
               onError={fail}
-              onLoad={() => send('init', { scene, theme })}
+              onLoad={() => send('init', { scene, theme, editable: !!edit })}
             />
           </div>
-          <button
-            ref={pad}
-            aria-label="Explore drawing"
-            aria-pressed={active}
-            disabled={!ready}
-            style={{
-              position: 'absolute',
-              inset: 0,
-              width: '100%',
-              height: '100%',
-              background: 'transparent',
-              cursor: active ? 'grab' : 'zoom-in',
-              touchAction: active ? 'none' : 'pan-y',
-              outlineOffset: -3,
-            }}
-            onClick={() => engage(true)}
-            onPointerDown={(e) => {
-              if (e.button !== 0) return
-              if (!active && e.pointerType === 'touch') return
-              e.currentTarget.focus({ preventScroll: true })
-              engage(true)
-              e.currentTarget.setPointerCapture(e.pointerId)
-              points.set(e.pointerId, { x: e.clientX, y: e.clientY })
-            }}
-            onPointerMove={move}
-            onLostPointerCapture={(e) => points.delete(e.pointerId)}
-            onDragOver={(e) => e.preventDefault()}
-            onDrop={(e) => {
-              e.preventDefault()
-              e.stopPropagation()
-            }}
-            onKeyDown={(e) => {
-              if (!active || !e.key.startsWith('Arrow')) return
-              e.preventDefault()
-              e.stopPropagation()
-              send('pan', {
-                dx: e.key === 'ArrowLeft' ? 40 : e.key === 'ArrowRight' ? -40 : 0,
-                dy: e.key === 'ArrowUp' ? 40 : e.key === 'ArrowDown' ? -40 : 0,
-              })
-            }}
-          />
+          {!edit && (
+            <button
+              ref={pad}
+              aria-label="Explore drawing"
+              aria-pressed={active}
+              disabled={!ready}
+              style={{
+                position: 'absolute',
+                inset: 0,
+                width: '100%',
+                height: '100%',
+                background: 'transparent',
+                cursor: active ? 'grab' : 'zoom-in',
+                touchAction: active ? 'none' : 'pan-y',
+                outlineOffset: -3,
+              }}
+              onClick={() => engage(true)}
+              onPointerDown={(e) => {
+                if (e.button !== 0) return
+                if (!active && e.pointerType === 'touch') return
+                e.currentTarget.focus({ preventScroll: true })
+                engage(true)
+                e.currentTarget.setPointerCapture(e.pointerId)
+                points.set(e.pointerId, { x: e.clientX, y: e.clientY })
+              }}
+              onPointerMove={move}
+              onLostPointerCapture={(e) => points.delete(e.pointerId)}
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => {
+                e.preventDefault()
+                e.stopPropagation()
+              }}
+              onKeyDown={(e) => {
+                if (!active || !e.key.startsWith('Arrow')) return
+                e.preventDefault()
+                e.stopPropagation()
+                send('pan', {
+                  dx: e.key === 'ArrowLeft' ? 40 : e.key === 'ArrowRight' ? -40 : 0,
+                  dy: e.key === 'ArrowUp' ? 40 : e.key === 'ArrowDown' ? -40 : 0,
+                })
+              }}
+            />
+          )}
         </div>
         <div
           style={{
@@ -226,13 +240,17 @@ export function Viewer({ scene, file, download, fail }) {
             justifyContent: 'space-between',
           }}
         >
-          <span role="status">
-            {!ready
-              ? 'Opening…'
-              : active
-                ? 'Drag to pan · Scroll to zoom · Esc to leave'
-                : 'Select the drawing to explore'}
-          </span>
+          {edit ? (
+            <EditorActions {...{ edit, file, frame, nonce, send, ready, button }} />
+          ) : (
+            <span role="status">
+              {!ready
+                ? 'Opening…'
+                : active
+                  ? 'Drag to pan · Scroll to zoom · Esc to leave'
+                  : 'Select the drawing to explore'}
+            </span>
+          )}
           <button disabled={!ready} style={button} onClick={download}>
             Download original
           </button>

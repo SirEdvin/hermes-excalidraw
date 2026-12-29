@@ -18,7 +18,7 @@ function current() {
   }
 }
 
-function Drawing({ ctx, session, file }) {
+function Drawing({ ctx, session, file, editable }) {
   const owner = useValue(host.state.focusedSessionOwner)
   const id = useValue(host.state.focusedStoredSessionId)
   const epoch = useGatewayActivationEpoch()
@@ -28,14 +28,14 @@ function Drawing({ ctx, session, file }) {
     return <small>Focus the owning chat to view this drawing.</small>
   return (
     <Snapshot
-      key={JSON.stringify([session, owner.connectionId, owner.profile, epoch, file, attempt])}
-      {...{ ctx, scope, file }}
+      key={JSON.stringify([session, owner.connectionId, owner.profile, epoch, file, editable, attempt])}
+      {...{ ctx, scope, file, editable }}
       retry={() => retry((n) => n + 1)}
     />
   )
 }
 
-function Snapshot({ ctx, scope, file, retry }) {
+function Snapshot({ ctx, scope, file, editable, retry }) {
   const [value, setValue] = useState(null)
   const [error, setError] = useState('')
   useEffect(() => {
@@ -44,14 +44,19 @@ function Snapshot({ ctx, scope, file, retry }) {
       if (!canRead(scope, current())) return
       let message = 'Drawing unavailable. Check the file, size and plugin access.'
       try {
-        const body = { session: scope.id, profile: scope.profile, file }
+        const body = {
+          session: scope.id,
+          profile: scope.profile,
+          file,
+          ...(editable ? { editable: true } : {}),
+        }
         const result = await ctx.rest('/scene', { method: 'POST', body, timeoutMs: 15000 })
         if (!live || !canRead(scope, current())) return
         message = 'Invalid or unsupported Excalidraw scene.'
         if (typeof result.bytes !== 'string' || result.bytes.length > 5592408) throw Error()
         const bytes = Uint8Array.from(atob(result.bytes), (c) => c.charCodeAt(0))
         const scene = parseScene(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
-        setValue({ bytes, scene })
+        setValue({ bytes, scene, revision: result.revision })
       } catch {
         if (live && canRead(scope, current())) setError(message)
       }
@@ -79,7 +84,7 @@ function Snapshot({ ctx, scope, file, retry }) {
     a.click()
     setTimeout(() => URL.revokeObjectURL(a.href), 1000)
   }
-  if (!value.scene.elements.length)
+  if (!editable && !value.scene.elements.length)
     return (
       <div>
         Empty drawing · <button onClick={download}>Download original</button>
@@ -90,6 +95,9 @@ function Snapshot({ ctx, scope, file, retry }) {
       scene={value.scene}
       file={file}
       download={download}
+      edit={
+        editable ? { ctx, scope, revision: value.revision, current: () => canRead(scope, current()) } : null
+      }
       fail={() => setError('Viewer could not start.')}
     />
   )
@@ -107,7 +115,16 @@ export default {
         name: 'excalidraw',
         render(props) {
           const file = directive(props)
-          return file ? <Drawing ctx={ctx} session={props.sessionId} file={file} /> : props.source
+          return file ? (
+            <Drawing
+              ctx={ctx}
+              session={props.sessionId}
+              file={file}
+              editable={props.attrs.editable === 'true'}
+            />
+          ) : (
+            props.source
+          )
         },
       },
     })

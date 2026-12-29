@@ -56,3 +56,9 @@ test('bad JSON, structure, budgets and untrusted fields', () => {
   })
   assert.ok(!/untrusted|javascript|invalid.example/.test(JSON.stringify(safe)))
 })
+
+test('group selection survives a round trip, bad IDs never reach editor', () => {
+  const grouped = { ...shape, groupIds: ['cookie'] }
+  assert.deepEqual(parse({ elements: [grouped] }).elements[0].groupIds, ['cookie'])
+  assert.throws(() => parse({ elements: [{ ...grouped, groupIds: ['__proto__'] }] }))
+})

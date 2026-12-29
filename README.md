@@ -1,15 +1,15 @@
-# Hermes Excalidraw · 0.2.0
+# Hermes Excalidraw · 0.3.0
 
-Explore a workspace diagram **inside an assistant reply** in Hermes Webapp. The plugin displays a real read-only Excalidraw canvas. No separate editor, cloud account, file picker or diagram upload.
+Explore a workspace diagram **inside an assistant reply** in Hermes Webapp. Read-only by default. Opt into the built-in editor to return a new workspace copy to the same conversation, without a separate app or drawing service.
 
 ## Install the release ZIP
 
-Use `hermes-excalidraw-0.2.0.zip`, not GitHub's source archive. Verify it against the release checksum. The package includes a Python reader and a bundled UI; install only trusted code. The interactive viewer alone needs no Node installation. For portable image previews also complete the setup below.
+Use `hermes-excalidraw-0.3.0.zip`, not GitHub's source archive. Verify it against the release checksum. The package includes a Python reader and a bundled UI; install only trusted code. The interactive viewer alone needs no Node installation. For portable image previews also complete the setup below.
 
 1. On the **gateway machine**, unpack into the intended profile's `plugins/` directory. For a default installation:
 
    ```sh
-   unzip -n hermes-excalidraw-0.2.0.zip -d "${HERMES_HOME:-$HOME/.hermes}/plugins"
+   unzip -n hermes-excalidraw-0.3.0.zip -d "${HERMES_HOME:-$HOME/.hermes}/plugins"
    hermes plugins enable hermes-excalidraw
    ```
 
@@ -20,6 +20,19 @@ Use `hermes-excalidraw-0.2.0.zip`, not GitHub's source archive. Verify it agains
    ```text
    ::excalidraw{file="docs/architecture.excalidraw"}
    ```
+
+## Edit a copy and send it back
+
+Ask for an editable drawing. The assistant must include this exact standalone paragraph in the owning chat, in this attribute order:
+
+```text
+::excalidraw{file="docs/architecture.excalidraw" editable="true"}
+```
+
+- Use the drawing tools directly, or **Expand** for more room. Click outside a text label to finish editing. **Download edit** exports the current drawing without writing to the workspace or contacting the agent.
+- **Send back** saves a new `edited-<random>.excalidraw` beside the source, then submits a visible message asking the agent in this chat to compare the two files. The message references the files, not a JSON dump. The agent may read their contents. The original is never overwritten. The copy remains until you remove it. Only use this with trusted local workspaces.
+- Finish any active turn and clear drafts first. A changed original or unavailable workspace may prevent saving. If submission fails after a save, share the displayed copy path manually. Submission means handoff to the composer, not a model response.
+- **Download before switching chats or reloading.** Unsaved edits live in the frame and are lost on unmount. The editor uses the normalized scene described below, not a lossless Excalidraw importer. Grouped shapes and basic bound labels are supported; advanced bindings, links, libraries and custom metadata are not preserved. File drop, new image imports and external embeds are not supported. Use **Download original** for the exact source.
 
 ## Portable PNG previews
 
@@ -35,7 +48,7 @@ npm ci --prefix "$plugin/preview" --ignore-scripts --no-audit --no-fund
 "$plugin/preview/node_modules/.bin/playwright-core" install chromium --only-shell
 ```
 
-The helper honors `CHROMIUM` or a single existing Linux x64 Playwright headless shell in the user's browser cache. If `inline-excalidraw` isn't discoverable, link `skills/inline-excalidraw` from the plugin into the profile's `skills/` without replacing an existing entry. In a new local chat ask **Show docs/architecture.excalidraw inline.** The helper verifies the owning session, checks local terminal policy, reads only the workspace drawing, renders offline and rechecks the input before emitting a `MEDIA:` line. No server, public link or remote drawing storage is involved. If preview generation fails the viewer remains available.
+The helper honors `CHROMIUM` or the highest numbered installed Linux x64 Playwright headless shell in the user's browser cache. If `inline-excalidraw` isn't discoverable, link `skills/inline-excalidraw` from the plugin into the profile's `skills/` without replacing an existing entry. In a new local chat ask **Show docs/architecture.excalidraw inline.** The helper verifies the owning session, checks local terminal policy, reads only the workspace drawing, renders offline and rechecks the input before emitting a `MEDIA:` line. No server, public link or remote drawing storage is involved. If preview generation fails the viewer remains available.
 
 ## Rollback
 
@@ -45,14 +58,14 @@ To roll back, remove any skill link you added, turn off the UI, disable the back
 
 - The scene opens fitted. Scroll the conversation normally over the preview. Click, tap or focus **Explore drawing** and press Enter to engage it. Drag or use arrow keys to pan; wheel, pinch, or choose **−** / **+** to zoom. **Fit** restores the overview.
 - **Expand** stays in the app. **Close** or Escape returns to the same region and restores focus. Escape inline or leaving the viewer releases navigation. The canvas follows light/dark mode and the available width.
-- **Download original** saves the loaded filename and bytes, not a re-export. This includes any links or metadata stripped from the view. Treat unfamiliar originals as untrusted. No editing, autosave, polling or plugin scene storage. Reopening reads the **current** file, not a historical snapshot.
+- **Download original** saves the loaded filename and bytes, not a re-export. This includes any links or metadata stripped from the view. Treat unfamiliar originals as untrusted. No autosave or polling. Reopening reads the **current** file, not a historical snapshot.
 - If a file moved, is still being written, or the renderer cannot start, fix the file or installation and choose **Retry**. A valid blank drawing shows an empty state.
 
 ## Scope and limits
 
 Tested with the gateway Webapp from Hermes `958a682d22fe` on Linux. The viewer also works when a LAN browser lacks `crypto.randomUUID`. Prefer HTTPS for remote access; plain HTTP does not encrypt your chat or drawings. Desktop shares the SDK path but native Electron is not certified. This is not a plugin for the retired dashboard or a standalone WebUI.
 
-The gateway must have local POSIX access to a trusted session working directory. Use a dedicated project, not a home or system directory. The reader relies on Hermes authentication and profile authorization, not a new multi-user ACL. It looks up the focused, unambiguous stored chat and the exact assistant paragraph in that profile's current transcript. It won't substitute the active working directory, reach a remote terminal filesystem, or follow links. Missing ownership, nonlocal backends, hidden chats and inherited history without an owning directive are unavailable. Use `/` separators, up to 512 characters, letters, digits, underscores, hyphens, internal spaces or dots. No hidden components, URLs, absolute names, symlinks or hard links.
+The gateway must have local POSIX access to a trusted session working directory. Send back additionally requires write permission in the source directory. Use a dedicated project, not a home or system directory. The reader relies on Hermes authentication and profile authorization, not a new multi-user ACL. It looks up the focused, unambiguous stored chat and the exact assistant paragraph in that profile's current transcript. It won't substitute the active working directory, reach a remote terminal filesystem, or follow links. Missing ownership, nonlocal backends, hidden chats and inherited history without an owning directive are unavailable. Use `/` separators, up to 512 characters, letters, digits, underscores, hyphens, internal spaces or dots. No hidden components, URLs, absolute names, symlinks or hard links.
 
 The reader requires the gateway's in-process plugin route and a **local** terminal policy. If the drawing is unavailable, check the owning profile's `.env`, `terminal.backend` in `config.yaml`, managed settings and the gateway's launch `TERMINAL_ENV`. Conflicting settings are rejected even when a local override would win. A separate plugin host cannot verify the gateway's policy; use an ordinary attachment there rather than weakening isolation.
 
@@ -68,8 +81,8 @@ npm run build
 npm test
 npm run package
 npm run e2e
-unzip -l dist/hermes-excalidraw-0.2.0.zip
-sha256sum dist/hermes-excalidraw-0.2.0.zip
+unzip -l dist/hermes-excalidraw-0.3.0.zip
+sha256sum dist/hermes-excalidraw-0.3.0.zip
 openspec validate add-inline-viewer --type change --strict --no-interactive
 git diff --check
 ```

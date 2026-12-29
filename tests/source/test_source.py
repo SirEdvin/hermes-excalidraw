@@ -73,3 +73,37 @@ class SourceTest(unittest.TestCase):
         self.file.write_bytes(b' ' * (MAX_BYTES + 1))
         with self.assertRaises(ValueError):
             read_scene(str(self.root), self.name)
+
+    def test_gui_transport(self):
+        self.session.source = 'gui'
+        self.session.created_source = 'desktop'
+        self.assertEqual(resolve_scene(self.store, 'p', 's', self.name), self.file.read_bytes())
+        for origin in ('discord', 'cli', None):
+            self.session.created_source = origin
+            with self.assertRaises(ValueError):
+                resolve_scene(self.store, 'p', 's', self.name)
+
+    def test_explicit_copy(self):
+        import hashlib
+        from dashboard.plugin_api import save_copy
+        original = self.file.read_bytes()
+        digest = hashlib.sha256(original).hexdigest()
+        drawing = '{"type":"excalidraw","version":2,"elements":[],"files":{}}'
+        def save(data=drawing):
+            return save_copy(self.store, 'p', 's', self.name, digest, data)
+        with self.assertRaises(ValueError):
+            save()
+        self.reply.content = self.reply.content[:-1] + ' editable="true"}'
+        for bad in ['{}', 'null', 'not json', drawing.replace('[]', '[{"type":"iframe"}]')]:
+            with self.assertRaises(ValueError):
+                save(bad)
+        self.assertEqual(list(self.file.parent.iterdir()), [self.file])
+        out = self.root / save()
+        self.assertEqual(out.parent, self.file.parent)
+        self.assertNotEqual(out, self.file)
+        self.assertEqual(out.stat().st_mode & 0o777, 0o600)
+        self.assertNotEqual(out, self.root / save())
+        self.assertEqual(self.file.read_bytes(), original)
+        self.file.write_bytes(b'changed')
+        with self.assertRaises(ValueError):
+            save()

@@ -1,6 +1,7 @@
 import { createRoot } from 'react-dom/client'
 import { Excalidraw, getCommonBounds } from '@excalidraw/excalidraw'
 
+let editable = false
 let nonce: string
 let api,
   theme = 'light',
@@ -15,6 +16,10 @@ function report(type: string) {
 function redraw() {
   if (!ready || !innerWidth || !innerHeight) return
   const elements = api.getSceneElements()
+  if (editable) {
+    if (elements.length) api.scrollToContent(elements, { fitToContent: true, viewportZoomFactor: 0.72 })
+    return
+  }
   if (fitted) {
     const [l, t, r, b] = getCommonBounds(elements)
     x = (l + r) / 2
@@ -31,10 +36,22 @@ function render(scene) {
   const draw = () =>
     root.render(
       <Excalidraw
-        initialData={scene}
+        initialData={editable ? { ...scene, appState: { currentItemFontFamily: 6 } } : scene}
+        UIOptions={{
+          canvasActions: {
+            loadScene: false,
+            saveToActiveFile: false,
+            saveAsImage: false,
+            export: false,
+            changeViewBackgroundColor: false,
+          },
+          tools: { image: false },
+        }}
+        onLinkOpen={(_, event) => event.preventDefault()}
+        onPaste={() => false}
         theme={theme}
-        viewModeEnabled
-        zenModeEnabled
+        viewModeEnabled={!editable}
+        zenModeEnabled={!editable}
         handleKeyboardGlobally={false}
         autoFocus={false}
         detectScroll={false}
@@ -49,7 +66,7 @@ function render(scene) {
             scrollX: state.scrollX,
             scrollY: state.scrollY,
           })
-          if (ready || !elements.length) return
+          if (ready || (!editable && !elements.length)) return
           ready = true
           requestAnimationFrame(() => {
             redraw()
@@ -77,6 +94,26 @@ addEventListener('message', async (event) => {
           await image.decode()
         }),
       )
+      editable = d.editable === true
+      if (editable) {
+        document.getElementById('root')!.inert = false
+        // The editor never imports arbitrary dropped files or external library payloads.
+        for (const name of ['drop', 'dragover', 'paste'])
+          window.addEventListener(
+            name,
+            (e) => {
+              if (
+                name === 'paste' &&
+                e.target instanceof HTMLTextAreaElement &&
+                !(e as ClipboardEvent).clipboardData?.files.length
+              )
+                return
+              e.preventDefault()
+              e.stopImmediatePropagation()
+            },
+            true,
+          )
+      }
       repaint = render(d.scene)
     } catch {
       report('failed')
@@ -90,6 +127,23 @@ addEventListener('message', async (event) => {
     return
   }
   if (!ready) return
+  if (editable && d.type === 'snapshot' && Number.isSafeInteger(d.request)) {
+    try {
+      const elements = api.getSceneElements()
+      const files = api.getFiles()
+      const used = Object.fromEntries(
+        elements.filter((e) => e.type === 'image').map((e) => [e.fileId, files[e.fileId]]),
+      )
+      const drawing = JSON.stringify({ type: 'excalidraw', version: 2, elements, files: used })
+      parent.postMessage(
+        { type: 'copy', nonce, request: d.request, drawing: drawing.length <= 4194304 ? drawing : null },
+        '*',
+      )
+    } catch {
+      parent.postMessage({ type: 'copy', nonce, request: d.request, drawing: null }, '*')
+    }
+    return
+  }
   if (d.type === 'fit') fitted = true
   else if (d.type === 'pan' && [d.dx, d.dy].every(Number.isFinite)) {
     fitted = false

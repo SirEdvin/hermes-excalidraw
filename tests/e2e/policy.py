@@ -27,7 +27,7 @@ class PolicyTest(unittest.TestCase):
             'HERMES_MANAGED_DIR': str(cls.managed), 'TMPDIR': str(root),
             'HERMES_DISABLE_LAZY_INSTALLS': '1', 'GIT_CEILING_DIRECTORIES': str(root),
         }, clear=True))
-        with ZipFile('dist/hermes-excalidraw-0.2.0.zip') as archive:
+        with ZipFile('dist/hermes-excalidraw-0.3.0.zip') as archive:
             path = archive.extract('hermes-excalidraw/dashboard/plugin_api.py', cls.home / 'plugins')
         spec = importlib.util.spec_from_file_location('packaged_reader', path)
         cls.api = importlib.util.module_from_spec(spec)
@@ -59,6 +59,26 @@ class PolicyTest(unittest.TestCase):
         read.assert_not_called()
         self.assertEqual(response.status_code, 404)
         self.assertEqual(response.json(), {'detail': 'Drawing unavailable'})
+
+    def test_copy_policy(self):
+        import json
+        drawing = json.dumps(dict(type='excalidraw', version=2, elements=[], files={}))
+        def save(ref, revision):
+            return self.client.post('/copy', json={**ref, 'drawing': drawing, 'revision': revision})
+        read = self.client.post('/scene', json=self.ref).json()
+        self.assertEqual(save(self.ref, read['revision']).status_code, 404)
+        self.assertEqual(self.client.post('/scene', json={**self.ref, 'editable': True}).status_code, 404)
+        edit = {**self.ref, 'session': 'inline-edit'}
+        read = self.client.post('/scene', json={**edit, 'editable': True}).json()
+        revision = read['revision']
+        self.assertEqual(save(edit, '0' * 64).status_code, 404)
+        self.assertEqual(save({**edit, 'destination': 'other.excalidraw'}, revision).status_code, 422)
+        os.environ['TERMINAL_ENV'] = 'ssh'
+        self.assertEqual(save(edit, revision).status_code, 404)
+        os.environ['TERMINAL_ENV'] = 'local'
+        saved = save(edit, revision)
+        self.assertEqual(saved.status_code, 200)
+        self.assertRegex(saved.json()['file'], r'^docs/edited-[0-9a-f]{24}\.excalidraw$')
 
     def test_launch(self):
         self.allowed()

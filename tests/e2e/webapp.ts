@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { createServer } from 'node:net'
 import { expect } from '@playwright/test'
 
-export async function webapp(run) {
+export async function webapp(run, withPreview = true) {
   const home = mkdtempSync(join(tmpdir(), 'inline-'))
   const profile = join(home, '.hermes')
   const plugins = join(profile, 'plugins')
@@ -40,21 +40,22 @@ export async function webapp(run) {
       auxiliary: { title_generation: { enabled: false } },
     }),
   )
-  py('-m', 'zipfile', '-e', 'dist/hermes-excalidraw-0.2.0.zip', plugins)
-  execFileSync('npm', [
-    'ci',
-    '--prefix',
-    join(plugins, 'hermes-excalidraw/preview'),
-    '--offline',
-    '--ignore-scripts',
-    '--no-audit',
-    '--no-fund',
-  ])
+  py('-m', 'zipfile', '-e', 'dist/hermes-excalidraw-0.3.0.zip', plugins)
+  if (withPreview)
+    execFileSync('npm', [
+      'ci',
+      '--prefix',
+      join(plugins, 'hermes-excalidraw/preview'),
+      '--offline',
+      '--ignore-scripts',
+      '--no-audit',
+      '--no-fund',
+    ])
   if (process.env.CHROMIUM) env['CHROMIUM'] = process.env.CHROMIUM
   env['PLAYWRIGHT_BROWSERS_PATH'] =
     process.env.PLAYWRIGHT_BROWSERS_PATH || join(process.env.HOME!, '.cache/ms-playwright')
   env['HERMES_MEDIA_DELIVERY_STRICT'] = '1'
-  py('tests/e2e/seed.py', '--with-preview')
+  py('tests/e2e/seed.py', ...(withPreview ? ['--with-preview'] : []))
   const child = spawn('python3', ['-m', 'gateway.run'], { env, stdio: ['ignore', 'pipe', 'pipe'] })
   for (const pipe of [child.stdout, child.stderr]) pipe.resume()
   try {

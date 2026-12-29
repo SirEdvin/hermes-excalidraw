@@ -65,8 +65,12 @@ export function parseScene(text: string) {
     const key = id(el.id)
     check(!ids.has(key))
     ids.add(key)
+    const groups = el.groupIds ?? []
+    check(Array.isArray(groups) && groups.length <= 64)
     const item: Record<string, any> = {
       id: key,
+      groupIds: groups.map(id),
+      locked: el.locked === true,
       type: el.type,
       x: number(el.x),
       y: number(el.y),
@@ -99,6 +103,8 @@ export function parseScene(text: string) {
         check(chars <= 200000)
         Object.assign(item, {
           text: el.text,
+          containerId: el.containerId == null ? null : id(el.containerId),
+          verticalAlign: ['middle', 'bottom'].includes(el.verticalAlign) ? el.verticalAlign : 'top',
           fontFamily: 6,
           fontSize: number(el.fontSize ?? 20, 1, 512),
           lineHeight: number(el.lineHeight ?? 1.35, 0.5, 5),
@@ -134,5 +140,13 @@ export function parseScene(text: string) {
   }
   const frames = new Set(elements.filter((e) => e.type === 'frame').map((e) => e.id))
   for (const e of elements) if (!frames.has(e.frameId)) e.frameId = null
+  const byId = new Map(elements.map((e) => [e.id, e]))
+  for (const label of elements) {
+    if (!label.containerId) continue
+    const shape = byId.get(label.containerId)
+    if (shape && ['rectangle', 'ellipse', 'diamond', 'arrow'].includes(shape.type) && !shape.boundElements)
+      shape.boundElements = [{ id: label.id, type: 'text' }]
+    else label.containerId = null
+  }
   return { elements, files }
 }

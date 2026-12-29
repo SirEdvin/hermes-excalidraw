@@ -31,3 +31,16 @@ test('reject missing owners, inactive tiles, late results and route ABA', () => 
   }
   assert.ok(!canRead({ ...start, profile: '' }, { ...start, profile: '' }))
 })
+
+test('editing requires the precise settled opt-in', () => {
+  const edit = {
+    attrs: { ...attrs, editable: 'true' },
+    source: source.slice(0, -1) + ' editable="true"}',
+    streaming: false,
+  }
+  assert.equal(directive(edit), attrs.file)
+  assert.equal(directive({ ...edit, streaming: true }), null)
+  assert.equal(directive({ ...edit, attrs }), null)
+  assert.equal(directive({ ...edit, source }), null)
+  assert.equal(directive({ ...edit, attrs: { ...edit.attrs, extra: 'true' } }), null)
+})

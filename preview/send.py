@@ -29,8 +29,7 @@ def snapshot(file):
         if (not row or row.hidden or row.session_id != sid or not row.cwd
                 or not profile or row.profile_name != profile):
             raise ValueError
-        client = row.created_source if row.source == 'local' else row.source
-        if client not in {'desktop', 'webapp', 'cli', 'tui'}:
+        if not reader['local_client'](row):
             raise ValueError
         protected = (home, get_default_hermes_root(), '/proc', '/sys', '/dev', '/etc')
         if any((Path(row.cwd) / file).is_relative_to(root) for root in protected):
@@ -44,11 +43,14 @@ def render(scene):
     env = {k: os.environ[k] for k in ('PATH', 'CHROMIUM', 'PLAYWRIGHT_BROWSERS_PATH') if k in os.environ}
     env.setdefault('PLAYWRIGHT_BROWSERS_PATH', str(Path.home() / '.cache/ms-playwright'))
     if 'CHROMIUM' not in env:
-        # A Hermes host may already have exactly one Playwright headless shell.
+        # Multiple Playwright versions can coexist after a Desktop update.
         cache = Path(env['PLAYWRIGHT_BROWSERS_PATH'])
         shells = list(cache.glob('chromium_headless_shell-*/chrome-headless-shell-linux64/chrome-headless-shell'))
-        if len(shells) == 1 and shells[0].is_file() and os.access(shells[0], os.X_OK):
-            env['CHROMIUM'] = str(shells[0])
+        builds = {int(rev): path for path in shells
+                  if (rev := path.parents[1].name.removeprefix('chromium_headless_shell-')).isascii()
+                  and rev.isdecimal() and len(rev) <= 9 and path.is_file() and os.access(path, os.X_OK)}
+        if builds:
+            env['CHROMIUM'] = str(builds[max(builds)])
     if not (HERE / 'node_modules/playwright-core/package.json').is_file():
         raise RuntimeError('Preview dependencies not installed. See README.')
     with tempfile.TemporaryDirectory(prefix='inline-render-') as tmp:

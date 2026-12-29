@@ -23,14 +23,14 @@ const compile = (entry) => build({
     {
       name: 'offline-fonts',
       setup(b) {
-        // No import/editor, locale picker or font-subsetting export in this viewer.
+        // No Mermaid import, locale picker or font-subsetting export in this viewer.
         b.onResolve(
           { filter: /^(?:@excalidraw\/mermaid-to-excalidraw|\.\/subset-.*\.js|\.\/locales\/.*\.js)$/ },
           (args) =>
             args.kind === 'dynamic-import' ? { path: 'disabled', namespace: 'editor-only' } : undefined,
         )
         b.onLoad({ filter: /.*/, namespace: 'editor-only' }, () => ({
-          contents: `throw Error('Editing unavailable')`,
+          contents: `throw Error('Optional module unavailable')`,
         }))
         // Excalidraw's font registry accepts data URLs and local: (no CDN fallback).
         b.onLoad({ filter: /excalidraw\/dist\/prod\/chunk-.*\.js$/ }, ({ path }) => ({
@@ -52,7 +52,8 @@ const page = (bundle) => {
   const js = bundle.outputFiles[0].text.replaceAll(/<\/script/gi, '<\\/script')
   return `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'"><style>${css}
 html,body,#root{width:100%;height:100%;margin:0;overflow:hidden}
-.excalidraw .layer-ui__wrapper,.excalidraw .App-menu,.excalidraw .App-bottom-bar{display:none!important}
+#root[inert] .layer-ui__wrapper,#root[inert] .App-menu,#root[inert] .App-bottom-bar,
+#root .default-sidebar-trigger,#root .library-button,#root .main-menu-trigger,#root .help-icon{display:none!important}
 </style><div id="root" inert></div><script>${js}</script>`
 }
 mkdirSync('dist/preview', { recursive: true })
